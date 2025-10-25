@@ -84,9 +84,7 @@
         <span>マス数（N×N）</span>
         <select id="sizeSel" aria-label="マス数を選択">
           <option value="3">3×3</option>
-          <option value="4">4×4</option>
           <option value="5" selected>5×5</option>
-          <option value="6">6×6</option>
           <option value="7">7×7</option>
         </select>
       </label>
@@ -109,7 +107,8 @@
   </main>
 
   <footer>
-    使い方：<b>マスをタップ</b>するだけで色が切り替わります。oUo
+    使い方：<b>マスをタップ</b>するだけで色が切り替わります。番号は右下に表示（「番号 非表示/表示」で切替）。
+    盤面は端末にのみ自動保存されます（共有リンク機能なし）。
   </footer>
 
   <script>
@@ -119,7 +118,7 @@
       const resetBtn = document.getElementById('resetBtn');
       const numbersBtn = document.getElementById('numbersBtn');
 
-      const LS_KEY = 'teamBingo-index-v1';
+      const LS_KEY = 'teamBingo-index-v2';
 
       function save(state){
         try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){}
@@ -129,6 +128,11 @@
           const s = JSON.parse(localStorage.getItem(LS_KEY)||'{}');
           return s && typeof s==='object' ? s : {};
         }catch(e){ return {}; }
+      }
+
+      function normalizeSize(n){
+        if(n === 3 || n === 5 || n === 7) return n;
+        return 5;
       }
 
       function build(size, arr){
@@ -187,9 +191,9 @@
         const saved = load();
         let size = 5, arr = null, numbersOn = true;
         if(saved.size && saved.arr){
-          size = saved.size;
-          arr = saved.arr;
-          numbersOn = saved.numbersOn !== false; // default true
+          size = normalizeSize(saved.size);
+          if(saved.arr.length !== size*size){ arr = null; } else { arr = saved.arr; }
+          numbersOn = saved.numbersOn !== false;
         }
         sizeSel.value = String(size);
         build(size, arr);
@@ -198,7 +202,8 @@
       })();
 
       sizeSel.addEventListener('change', () => {
-        const size = parseInt(sizeSel.value,10);
+        const size = normalizeSize(parseInt(sizeSel.value,10));
+        sizeSel.value = String(size);
         build(size, null);
         persist();
       });
