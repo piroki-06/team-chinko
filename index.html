@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>チームビンゴ・マス埋め</title>
+  <style>
+    :root{
+      --gap: 8px;
+      --cell-radius: 10px;
+      --empty-bg: #f4f4f4;
+      --border: #d0d0d0;
+      --teamA: #1e90ff;
+      --teamB: #ff7f0e;
+      --bothStripes: repeating-linear-gradient(45deg, #1e90ff 0 12px, #ff7f0e 12px 24px);
+    }
+    *{ box-sizing: border-box; -webkit-tap-highlight-color: rgba(0,0,0,0); }
+    body{
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans JP", sans-serif;
+      background: #fff;
+      color: #222;
+      line-height: 1.35;
+      padding-bottom: 16px;
+    }
+    header{
+      position: sticky;
+      top: env(safe-area-inset-top);
+      z-index: 10;
+      background: #fffffff2;
+      backdrop-filter: blur(6px);
+      border-bottom: 1px solid #eee;
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    }
+    h1{
+      font-size: 18px;
+      margin: 0 0 8px 0;
+      font-weight: 700;
+    }
+    .controls{
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+    .controls > *{
+      font-size: 14px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #ddd;
+      background: #fafafa;
+    }
+    .wide{ grid-column: 1 / -1; }
+    button, select, label{ -webkit-user-select: none; user-select: none; }
+    button{ cursor: pointer; }
+    main{ padding: 14px 12px 0 12px; max-width: 720px; margin: 0 auto; }
+    .board{ width: 100%; aspect-ratio: 1 / 1; display: grid; gap: var(--gap); background: #fff;
+      border-radius: 14px; padding: var(--gap); border: 1px solid #eee; box-shadow: 0 1px 2px rgba(0,0,0,0.03) inset;
+      touch-action: manipulation; }
+    .cell{
+      position: relative; border-radius: var(--cell-radius); background: var(--empty-bg); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center; font-weight: 700;
+      font-size: clamp(16px, 5.3vw, 28px); color: #333; transition: transform 60ms ease;
+    }
+    .cell:active{ transform: scale(0.98); }
+    .cell[data-state="1"]{ background: var(--teamA); color: #fff; border-color: #0a6ad6; }
+    .cell[data-state="2"]{ background: var(--teamB); color: #fff; border-color: #e36100; }
+    .cell[data-state="3"]{ background: var(--bothStripes); color: #fff; border-color: #b66f00; }
+    .idx{ position: absolute; bottom: 6px; right: 8px; font-size: clamp(10px, 2.8vw, 13px);
+      opacity: 0.7; text-shadow: 0 1px 1px rgba(0,0,0,0.25); pointer-events: none; }
+    .legend{ margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+    .dot{ width: 16px; height: 16px; border-radius: 5px; border: 1px solid #bbb; display: inline-block; vertical-align: -3px; margin-right: 6px; }
+    .a{ background: var(--teamA); border-color:#0a6ad6; }
+    .b{ background: var(--teamB); border-color:#e36100; }
+    .ab{ background: var(--bothStripes); border-color:#b66f00; }
+    .hidden{ display: none !important; }
+    footer{ max-width: 720px; margin: 10px auto 0; padding: 0 12px; color: #666; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>チームビンゴ・マス埋め</h1>
+    <div class="controls">
+      <label class="wide" style="display:flex;align-items:center;gap:10px;justify-content:space-between;">
+        <span>マス数（N×N）</span>
+        <select id="sizeSel" aria-label="マス数を選択">
+          <option value="3">3×3</option>
+          <option value="4">4×4</option>
+          <option value="5" selected>5×5</option>
+          <option value="6">6×6</option>
+          <option value="7">7×7</option>
+        </select>
+      </label>
+      <button id="resetBtn" title="すべて未選択に">リセット</button>
+      <button id="numbersBtn" title="番号表示ON/OFF">番号 非表示</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="board-wrap">
+      <div id="board" class="board" role="grid" aria-label="チームビンゴのマス"></div>
+    </div>
+    <div class="legend" aria-hidden="true">
+      <span><i class="dot" style="background:var(--empty-bg)"></i>未選択</span>
+      <span><i class="dot a"></i>チームA</span>
+      <span><i class="dot b"></i>チームB</span>
+      <span><i class="dot ab"></i>両方</span>
+      <span style="opacity:.8;">※タップごとに「未選択→A→B→AB→未選択」と循環</span>
+    </div>
+  </main>
+
+  <footer>
+    使い方：<b>マスをタップ</b>するだけで色が切り替わります。番号は右下に表示（「番号 非表示/表示」で切替）。
+    盤面は端末にのみ自動保存されます（共有リンク機能なし）。
+  </footer>
+
+  <script>
+    (function(){
+      const boardEl = document.getElementById('board');
+      const sizeSel = document.getElementById('sizeSel');
+      const resetBtn = document.getElementById('resetBtn');
+      const numbersBtn = document.getElementById('numbersBtn');
+
+      const LS_KEY = 'teamBingo-index-v1';
+
+      function save(state){
+        try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){}
+      }
+      function load(){
+        try{
+          const s = JSON.parse(localStorage.getItem(LS_KEY)||'{}');
+          return s && typeof s==='object' ? s : {};
+        }catch(e){ return {}; }
+      }
+
+      function build(size, arr){
+        boardEl.innerHTML = '';
+        boardEl.style.gridTemplateColumns = `repeat(${size}, 1fr)`;
+        const total = size*size;
+        for(let i=0;i<total;i++){
+          const cell = document.createElement('button');
+          cell.className = 'cell';
+          cell.setAttribute('role','gridcell');
+          cell.setAttribute('aria-label', `マス ${i+1}`);
+          cell.dataset.idx = i;
+          const state = (arr && arr[i]) ? arr[i] : 0;
+          cell.dataset.state = state;
+          const idx = document.createElement('span');
+          idx.className = 'idx';
+          idx.textContent = (i+1);
+          cell.appendChild(idx);
+          cell.addEventListener('click', () => {
+            const cur = parseInt(cell.dataset.state||'0',10);
+            const next = (cur + 1) % 4; // 0->1->2->3->0
+            cell.dataset.state = next;
+            persist();
+            if(navigator.vibrate) try{ navigator.vibrate(8); }catch(e){}
+          }, {passive:true});
+          boardEl.appendChild(cell);
+        }
+      }
+
+      function persist(){
+        const size = parseInt(sizeSel.value,10);
+        const cells = [...boardEl.querySelectorAll('.cell')];
+        const arr = cells.map(c=>parseInt(c.dataset.state||'0',10));
+        save({size, arr, numbersOn: numbersBtn.dataset.on === '1'});
+      }
+
+      function reset(){
+        [...boardEl.querySelectorAll('.cell')].forEach(c=>c.dataset.state=0);
+        persist();
+      }
+
+      function setNumbersVisible(on){
+        const idxEls = boardEl.querySelectorAll('.idx');
+        idxEls.forEach(el => el.classList.toggle('hidden', !on));
+        numbersBtn.dataset.on = on ? '1' : '0';
+        numbersBtn.textContent = on ? '番号 非表示' : '番号 表示';
+      }
+
+      function toggleNumbers(){
+        const on = numbersBtn.dataset.on === '1';
+        setNumbersVisible(!on);
+        persist();
+      }
+
+      (function init(){
+        const saved = load();
+        let size = 5, arr = null, numbersOn = true;
+        if(saved.size && saved.arr){
+          size = saved.size;
+          arr = saved.arr;
+          numbersOn = saved.numbersOn !== false; // default true
+        }
+        sizeSel.value = String(size);
+        build(size, arr);
+        setNumbersVisible(numbersOn);
+        persist();
+      })();
+
+      sizeSel.addEventListener('change', () => {
+        const size = parseInt(sizeSel.value,10);
+        build(size, null);
+        persist();
+      });
+
+      resetBtn.addEventListener('click', reset);
+      numbersBtn.addEventListener('click', toggleNumbers);
+    })();
+  </script>
+</body>
+</html>
